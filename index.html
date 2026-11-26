@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>نقشه نقاط من - MapLibre</title>
+    
+    <!-- Neshan MapLibre SDK CSS -->
+    <link rel="stylesheet" href="https://static.neshan.org/sdk/maplibre/5.24.3/neshan-maplibre-sdk.css" />
+    <!-- فونت وزیرمتن -->
+    <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" rel="stylesheet" type="text/css" />
+    
+    <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+    <!-- نقشه -->
+    <div id="map"></div>
+
+    <!-- دکمه نمایش/مخفی کردن پنل -->
+    <button id="togglePanelBtn" class="toggle-panel-btn" title="نمایش/مخفی پنل">☰</button>
+
+    <!-- پنل سمت راست -->
+    <aside id="sidePanel" class="side-panel">
+        <div class="panel-header">
+            <h2>نقاط من</h2>
+            <button id="closePanelBtn" class="close-btn" title="بستن پنل">×</button>
+        </div>
+
+        <div class="panel-section">
+            <label for="layerSelect">لایه نقشه:</label>
+            <select id="layerSelect">
+                <option value="neshan-light">نشان - روشن (Light)</option>
+                <option value="neshan-dark">نشان - تیره (Dark)</option>
+                <option value="neshan-pastel">نشان - پاستل (Pastel)</option>
+                <option value="topo">OpenTopoMap (توپوگرافی)</option>
+                <option value="offline">آفلاین (کش شده)</option>
+            </select>
+        </div>
+
+        <div class="panel-section">
+            <input type="text" id="searchInput" placeholder="جستجو در نقاط..." />
+        </div>
+
+        <div id="pointsList" class="points-list"></div>
+
+        <div class="panel-footer">
+            <button id="exportExcelBtn" class="btn btn-primary">خروجی اکسل</button>
+            <button id="exportCsvBtn" class="btn btn-secondary">خروجی CSV</button>
+            <button id="importExcelBtn" class="btn btn-secondary">ورود از اکسل</button>
+            <input type="file" id="importExcelInput" accept=".xlsx,.xls,.csv" style="display:none" />
+            <button id="backupJsonBtn" class="btn btn-secondary">بکاپ JSON</button>
+            <button id="restoreJsonBtn" class="btn btn-secondary">بازیابی JSON</button>
+            <input type="file" id="restoreJsonInput" accept=".json" style="display:none" />
+            <button id="downloadSampleBtn" class="btn btn-secondary">دانلود نمونه اکسل</button>
+        </div>
+    </aside>
+
+    <!-- پنل اطلاعات نقطه -->
+    <div id="infoBox" class="info-box hidden">
+        <div class="info-box-header">
+            <span id="infoBoxTitle">اطلاعات نقطه</span>
+            <button id="infoBoxClose" class="close-btn" title="بستن">×</button>
+        </div>
+        <div id="infoBoxContent" class="info-box-content"></div>
+        <div class="info-box-actions">
+            <button id="copyInfoBtn" class="btn btn-small">کپی</button>
+        </div>
+    </div>
+
+    <!-- مودال ویرایش/افزودن -->
+    <div id="editFormModal" class="modal hidden">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 id="editFormTitle">افزودن نقطه جدید</h3>
+                <button id="editFormClose" class="close-btn">×</button>
+            </div>
+            <form id="pointForm">
+                <input type="hidden" id="pointId" />
+                <label>عرض جغرافیایی (lat): <input type="number" id="pointLat" step="any" required /></label>
+                <label>طول جغرافیایی (lng): <input type="number" id="pointLng" step="any" required /></label>
+                <label>نام/عنوان: <input type="text" id="pointName" required /></label>
+                <label>توضیحات (هر خط یک مقدار): <textarea id="pointDesc" rows="4"></textarea></label>
+                <label>رنگ: <input type="color" id="pointColor" value="#ff0000" /></label>
+                <div class="modal-actions">
+                    <button type="submit" class="btn btn-primary">ذخیره</button>
+                    <button type="button" id="editFormCancel" class="btn btn-secondary">انصراف</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div id="toast" class="toast hidden"></div>
+
+    <!-- MapLibre SDK -->
+    <script src="https://static.neshan.org/sdk/maplibre/5.24.3/neshan-maplibre-sdk.umd.js"></script>
+    <!-- SheetJS -->
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+    <script src="script.js"></script>
+</body>
+</html>
