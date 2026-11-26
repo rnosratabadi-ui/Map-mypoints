@@ -9,9 +9,10 @@ const maplibregl = window.maplibregl.default || window.maplibregl;
 
 /* استایل‌های MapLibre نشان */
 const MAP_STYLES = {
-    'neshan-light': 'https://static.neshan.org/sdk/maplibre/styles/light.json',
-    'neshan-dark': 'https://static.neshan.org/sdk/maplibre/styles/dark.json',
-    'neshan-pastel': 'https://static.neshan.org/sdk/maplibre/styles/pastel.json'
+ /*   'neshan-light': 'https://static.neshan.org/sdk/maplibre/styles/light.json', */
+    'neshan-light': './light-custom-style.json',
+	'neshan-dark': './dark-custom-style.json',
+    'neshan-pastel': './pastel-custom-style.json'
 };
 
 /* وضعیت برنامه */
