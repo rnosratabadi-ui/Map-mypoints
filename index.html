@@ -12,6 +12,7 @@
     
     <link rel="stylesheet" href="style.css" />
 </head>
+
 <body>
     <!-- نقشه -->
     <div id="map"></div>
@@ -44,6 +45,7 @@
         <div id="pointsList" class="points-list"></div>
 
         <div class="panel-footer">
+			<button id="addPointBtn" class="btn btn-primary hidden" style="grid-column: 1 / -1; margin-bottom: 6px;">➕ افزودن نقطه انتخاب شده</button>
             <button id="exportExcelBtn" class="btn btn-primary">خروجی اکسل</button>
             <button id="exportCsvBtn" class="btn btn-secondary">خروجی CSV</button>
             <button id="importExcelBtn" class="btn btn-secondary">ورود از اکسل</button>
@@ -90,11 +92,18 @@
     </div>
 
     <div id="toast" class="toast hidden"></div>
-
+	<!-- نوار ابزار پایین -->
+	<div id="bottomBar" class="bottom-bar">
+		<button id="btnLatLng" class="bar-btn active" data-mode="latlng">Lat/Long</button>
+		<button id="btnUTM" class="bar-btn" data-mode="utm">UTM</button>
+		<button id="btnElevation" class="bar-btn" data-mode="elevation">Elevation</button>
+		<div id="barDisplay" class="bar-display">—</div>
+	</div>
     <!-- MapLibre SDK -->
     <script src="https://static.neshan.org/sdk/maplibre/5.24.3/neshan-maplibre-sdk.umd.js"></script>
     <!-- SheetJS -->
     <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
     <script src="script.js"></script>
+	
 </body>
 </html>
