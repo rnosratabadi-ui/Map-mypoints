@@ -20,10 +20,84 @@ let map;
 let points = [];
 let markers = {};          // id -> maplibregl.Marker
 let selectedPointId = null;
+let bottomBarMode = 'latlng'; // 'latlng', 'utm', 'elevation'
+let lastMouseLngLat = null;
 let hoveredMarkerId = null;
 let db = null;
 let currentLayerKey = 'neshan-light';
 let topoLayerId = 'topo-overlay'; // شناسه لایه توپوگرافی روی نقشه
+
+/* ---------- تبدیل مختصات به UTM ---------- */
+function latLngToUTM(lat, lng) {
+    // تبدیل مختصات جغرافیایی به UTM (WGS84)
+    const a = 6378137.0;
+    const f = 1 / 298.257223563;
+    const e2 = 2 * f - f * f;
+    const e = Math.sqrt(e2);
+    
+    const zone = Math.floor((lng + 180) / 6) + 1;
+    const zoneCentralMeridian = (zone - 1) * 6 - 180 + 3;
+    const latRad = lat * Math.PI / 180;
+    const lngRad = lng * Math.PI / 180;
+    const centralMeridianRad = zoneCentralMeridian * Math.PI / 180;
+    
+    const N = a / Math.sqrt(1 - e2 * Math.sin(latRad) ** 2);
+    const T = Math.tan(latRad) ** 2;
+    const C = e2 / (1 - e2) * Math.cos(latRad) ** 2;
+    const A = Math.cos(latRad) * (lngRad - centralMeridianRad);
+    
+    const M = a * ((1 - e2 / 4 - 3 * e2 ** 2 / 64 - 5 * e2 ** 3 / 256) * latRad
+        - (3 * e2 / 8 + 3 * e2 ** 2 / 32 + 45 * e2 ** 3 / 1024) * Math.sin(2 * latRad)
+        + (15 * e2 ** 2 / 256 + 45 * e2 ** 3 / 1024) * Math.sin(4 * latRad)
+        - (35 * e2 ** 3 / 3072) * Math.sin(6 * latRad));
+    
+    const easting = 500000 + 0.9996 * N * (A + (1 - T + C) * A ** 3 / 6 + (5 - 18 * T + T ** 2 + 72 * C - 58 * (e2 / (1 - e2))) * A ** 5 / 120);
+    let northing = 0.9996 * (M + N * Math.tan(latRad) * (A ** 2 / 2 + (5 - T + 9 * C + 4 * C ** 2) * A ** 4 / 24 + (61 - 58 * T + T ** 2 + 600 * C - 330 * (e2 / (1 - e2))) * A ** 6 / 720));
+    
+    if (lat < 0) northing += 10000000;
+    
+    const hemisphere = lat >= 0 ? 'N' : 'S';
+    return `${zone}${hemisphere} ${easting.toFixed(0)}E ${northing.toFixed(0)}N`;
+}
+
+/* ---------- به‌روزرسانی نوار ابزار ---------- */
+function updateBottomBar() {
+    const display = $('barDisplay');
+    if (!lastMouseLngLat) {
+        display.textContent = '—';
+        return;
+    }
+    const { lat, lng } = lastMouseLngLat;
+    if (bottomBarMode === 'latlng') {
+        display.textContent = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+    } else if (bottomBarMode === 'utm') {
+        display.textContent = latLngToUTM(lat, lng);
+    } else if (bottomBarMode === 'elevation') {
+        display.textContent = 'در حال دریافت...';
+        fetchElevation(lat, lng).then(elev => {
+            display.textContent = elev != null ? `${elev} متر` : 'نامشخص';
+        });
+    }
+}
+
+/* ---------- رویداد حرکت ماوس روی نقشه ---------- */
+function bindBottomBarEvents() {
+    map.on('mousemove', (e) => {
+        lastMouseLngLat = { lat: e.lngLat.lat, lng: e.lngLat.lng };
+        if (bottomBarMode !== 'elevation') {
+            updateBottomBar();
+        }
+    });
+    
+    document.querySelectorAll('.bar-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            document.querySelectorAll('.bar-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            bottomBarMode = btn.dataset.mode;
+            updateBottomBar();
+        });
+    });
+}
 
 /* ---------- ابزارهای کمکی ---------- */
 function $(id) { return document.getElementById(id); }
@@ -297,11 +371,16 @@ function renderMarker(point) {
         .setLngLat([point.lng, point.lat])
         .setPopup(popup)
         .addTo(map);
-
-    marker.getElement().addEventListener('click', () => {
+    
+	    marker.getElement().addEventListener('click', (ev) => {
+        ev.stopPropagation(); // جلوگیری از رویداد کلیک نقشه
         selectedPointId = point.id;
         showInfoBox(point);
         highlightListItem(point.id);
+        // حذف مارکر موقت و دکمه افزودن
+        if (tempMarker) { tempMarker.remove(); tempMarker = null; }
+        $('addPointBtn').classList.add('hidden');
+        window._tempPointCoords = null;
     });
 
     markers[point.id] = marker;
@@ -357,26 +436,46 @@ function highlightListItem(id) {
 }
 
 /* ---------- کلیک روی نقشه ---------- */
+let tempMarker = null; // مارکر موقت برای نقطه انتخاب شده
+
 async function onMapClick(e) {
+    // اگر روی مارکر خودمان کلیک شده، کاری نکن (مارکر خودش رویداد را مدیریت می‌کند)
+    // این بررسی با رویداد click روی خود مارکر انجام می‌شود
+
     const lat = e.lngLat.lat;
     const lng = e.lngLat.lng;
-    openEditForm();
-    $('pointLat').value = lat.toFixed(6);
-    $('pointLng').value = lng.toFixed(6);
-    $('pointDesc').value = formatCoords(lat, lng);
-    $('pointName').value = 'نقطه جدید';
 
-    showToast('در حال دریافت ارتفاع...', 1500);
-    const elev = await fetchElevation(lat, lng);
-    if (elev != null) {
-        showToast(`ارتفاع: ${elev} متر`, 2500);
-        $('editFormModal').dataset.elevation = elev;
-    } else {
-        showToast('ارتفاع دریافت نشد (اتصال را بررسی کنید)', 2500);
+    // حذف مارکر موقت قبلی اگر وجود دارد
+    if (tempMarker) {
+        tempMarker.remove();
+        tempMarker = null;
     }
+
+    // ایجاد مارکر موقت جدید
+    const el = makeMarkerElement('#ff0000', false);
+    tempMarker = new maplibregl.Marker({ element: el, anchor: 'bottom' })
+        .setLngLat([lng, lat])
+        .addTo(map);
+
+    // ذخیره مختصات در متغیر سراسری برای استفاده در دکمه افزودن
+    window._tempPointCoords = { lat, lng };
+
+    // نمایش دکمه افزودن نقطه در پنل
+    showAddPointButton(lat, lng);
+
+    // دریافت ارتفاع و آدرس در پس‌زمینه (برای نمایش در فرم بعداً)
+    const elev = await fetchElevation(lat, lng);
+    window._tempPointElevation = elev;
     const addr = await reverseGeocode(lat, lng);
-    if (addr) $('pointDesc').value = formatCoords(lat, lng) + '\n' + addr;
+    window._tempPointAddress = addr;
 }
+
+/* ---------- نمایش نقطه ---------- */
+function showAddPointButton(lat, lng) {
+    const btn = $('addPointBtn');
+    btn.classList.remove('hidden');
+}
+
 
 /* ---------- تغییر لایه ---------- */
 function setLayer(key) {
@@ -555,6 +654,23 @@ function bindUI() {
     $('editFormClose').addEventListener('click', closeEditForm);
     $('editFormCancel').addEventListener('click', closeEditForm);
     $('editFormModal').addEventListener('click', (e) => { if (e.target.id === 'editFormModal') closeEditForm(); });
+	$('addPointBtn').addEventListener('click', () => {
+        if (!window._tempPointCoords) return;
+        const { lat, lng } = window._tempPointCoords;
+        openEditForm();
+        $('pointLat').value = lat.toFixed(6);
+        $('pointLng').value = lng.toFixed(6);
+        $('pointName').value = 'نقطه جدید';
+        // خط اول توضیحات = مختصات، خط دوم = آدرس (اگر دریافت شده)
+        let desc = formatCoords(lat, lng);
+        if (window._tempPointAddress) desc += '\n' + window._tempPointAddress;
+        $('pointDesc').value = desc;
+        if (window._tempPointElevation != null) {
+            $('editFormModal').dataset.elevation = window._tempPointElevation;
+        }
+        // پنهان کردن دکمه افزودن
+        $('addPointBtn').classList.add('hidden');
+    });
 }
 
 /* ---------- راه‌اندازی ---------- */
@@ -580,8 +696,37 @@ async function init() {
     });
 
     map.on('click', onMapClick);
+	map.on('click', (e) => {
+        // بررسی اینکه آیا روی یک POI نشان کلیک شده یا نه
+        const features = map.queryRenderedFeatures(e.point);
+        // اگر روی مارکر خودمان کلیک شده، onMapClick اجرا نشود
+        if (e.defaultPrevented) return;
+        
+        // جستجو برای لایه‌های POI (نام لایه‌ها بسته به استایل نشان متفاوت است)
+        const poiFeature = features.find(f => f.layer && f.layer.id && f.layer.id.includes('poi'));
+        if (poiFeature) {
+            const props = poiFeature.properties;
+            const name = props['name:fa'] || props.name || props['name'] || 'مکان';
+            const address = props['addr:full'] || props.address || '';
+            const { lng, lat } = e.lngLat;
+            
+            const html = `
+                <div style="font-weight:700;margin-bottom:4px;">${escapeHtml(name)}</div>
+                ${address ? `<div style="font-size:11px;color:#555;margin-bottom:4px;">${escapeHtml(address)}</div>` : ''}
+                <div style="direction:ltr;text-align:left;font-family:monospace;font-size:11px;background:#f0f0f0;padding:3px 6px;border-radius:3px;">
+                    ${formatCoords(lat, lng)}
+                </div>
+            `;
+            new maplibregl.Popup({ offset: 15, maxWidth: '280px' })
+                .setLngLat([lng, lat])
+                .setHTML(html)
+                .addTo(map);
+            return;
+        }
+    });
 
     bindUI();
+	bindBottomBarEvents();
 }
 
 document.addEventListener('DOMContentLoaded', init);
